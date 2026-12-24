@@ -1,0 +1,6 @@
+{
+  "name": "SWEPT — Kallamino Special High School",
+  "description": "Official website for SWEPT (Software, Engineering, Programming and Technology), a student-led technology club at Kallamino Special High School (KSHS), Mekelle, Ethiopia.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

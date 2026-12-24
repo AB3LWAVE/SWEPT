@@ -1,0 +1,46 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Helper: ensure the caller is signed in
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Helper: ensure the caller owns this user profile document
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Helper: validate minimal profile fields and size limits
+    function isValidProfile(data, userId) {
+      let allowedKeys = ['uid', 'displayName', 'email', 'phoneNumber', 'photoURL', 'authMethods', 'createdAt', 'updatedAt'];
+      return data.keys().hasOnly(allowedKeys)
+        && data.uid == userId
+        && data.displayName is string
+        && data.displayName.size() <= 80
+        && (data.email == null || (data.email is string && data.email.size() <= 254))
+        && (data.phoneNumber == null || (data.phoneNumber is string && data.phoneNumber.size() <= 20))
+        && (data.photoURL == null || (data.photoURL is string && data.photoURL.size() <= 500 && data.photoURL.matches('^https://.*')))
+        && data.authMethods is list
+        && data.authMethods.size() <= 5;
+    }
+
+    // Users can only read, create, and update their own digital identity record
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidProfile(request.resource.data, userId);
+      allow update: if isOwner(userId)
+        && isValidProfile(request.resource.data, userId)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if false;
+    }
+
+    // Deny all other collections and paths by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
