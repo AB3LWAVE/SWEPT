@@ -849,6 +849,47 @@ code, pre {
   background: var(--danger-soft);
 }
 
+.nav-signin-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.42rem 0.85rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: 0.84rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+  white-space: nowrap;
+}
+
+.nav-signin-btn:hover {
+  background: var(--bg-surface-hover);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.auth-modal-backdrop {
+  overflow-y: auto;
+  align-items: flex-start;
+  padding: 2rem 1.25rem;
+}
+
+.auth-card-modal {
+  position: relative;
+  margin: auto;
+  animation: fadeSlide 0.2s ease;
+}
+
+.auth-modal-close {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+}
+
 /* ---------- Auth Screen & Loading ---------- */
 .auth-screen {
   min-height: 100vh;

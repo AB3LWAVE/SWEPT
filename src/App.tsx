@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
-import { Loader2, LogOut } from 'lucide-react';
+import { LogOut, User as UserIcon } from 'lucide-react';
 import { auth, persistenceReady } from './firebase';
 import {
   ASSETS,
@@ -49,10 +49,8 @@ function getShortLabel(profile: UserProfileRecord | null): string {
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfileRecord | null>(null);
-  const [authLoading, setAuthLoading] = useState(true);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
-  const [authUnavailable, setAuthUnavailable] = useState<string | null>(null);
-  const [authRetryKey, setAuthRetryKey] = useState(0);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [navAvatarFailed, setNavAvatarFailed] = useState(false);
 
@@ -70,9 +68,6 @@ export default function App() {
     let active = true;
     let unsubscribe: (() => void) | undefined;
 
-    setAuthLoading(true);
-    setAuthUnavailable(null);
-
     persistenceReady
       .catch(() => {
         // Proceed with Firebase default session persistence
@@ -87,9 +82,9 @@ export default function App() {
               setUser(nextUser);
               setProfile(nextUser ? buildProfileFromAuth(nextUser) : null);
               setNavAvatarFailed(false);
-              setAuthLoading(false);
               if (nextUser) {
                 setAuthNotice(null);
+                setAuthModalOpen(false);
               }
             },
             (err) => {
@@ -98,17 +93,15 @@ export default function App() {
               if (code === 'auth/user-token-expired' || code === 'auth/requires-recent-login') {
                 setUser(null);
                 setProfile(null);
-                setAuthNotice('Your session has expired. Please sign in again to continue.');
+                setAuthNotice('Your session has expired. Please sign in again if you want to access your profile.');
               } else {
-                setAuthUnavailable(formatAuthError(err));
+                setAuthNotice(formatAuthError(err));
               }
-              setAuthLoading(false);
             }
           );
         } catch (err) {
           if (!active) return;
-          setAuthUnavailable(formatAuthError(err));
-          setAuthLoading(false);
+          setAuthNotice(formatAuthError(err));
         }
       });
 
@@ -116,10 +109,9 @@ export default function App() {
       active = false;
       if (unsubscribe) unsubscribe();
     };
-  }, [authRetryKey]);
+  }, []);
 
   useEffect(() => {
-    if (!user) return;
     const sections = document.querySelectorAll('section[id]');
     if (!sections.length) return;
     const observer = new IntersectionObserver(
@@ -135,7 +127,7 @@ export default function App() {
     );
     sections.forEach((s) => observer.observe(s));
     return () => observer.disconnect();
-  }, [user]);
+  }, []);
 
   const activeArea = FOCUS_AREAS.find((a) => a.id === activeAreaId) ?? FOCUS_AREAS[0];
 
@@ -144,8 +136,7 @@ export default function App() {
     setProfile(buildProfileFromAuth(nextUser));
     setNavAvatarFailed(false);
     setAuthNotice(null);
-    setActiveSection('home');
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    setAuthModalOpen(false);
   }
 
   async function handleLogout() {
@@ -156,9 +147,9 @@ export default function App() {
       setUser(null);
       setProfile(null);
       setAuthNotice(null);
-      window.scrollTo({ top: 0, behavior: 'auto' });
     } catch (err) {
       setAuthNotice(formatAuthError(err));
+      setAuthModalOpen(true);
     }
   }
 
@@ -178,55 +169,6 @@ export default function App() {
       ok: true,
       text: `Thanks, ${name}. Your entries passed local validation, but this preview form does not send messages. Please email ${CLUB_LINKS.clubEmail} directly or reach out through our WhatsApp, Telegram, or Facebook group.`,
     });
-  }
-
-  if (authLoading) {
-    return (
-      <div className="auth-screen">
-        <div className="container auth-container">
-          <div className="auth-card card auth-loading-card" role="status" aria-live="polite">
-            <div className="brand-logos">
-              <img src={ASSETS.sweptLogo} alt="SWEPT Logo" className="auth-swept-logo" />
-              <span className="brand-divider" aria-hidden="true" />
-              <img src={ASSETS.kshsLogo} alt="Kallamino Special High School Logo" className="auth-kshs-logo" />
-            </div>
-            <Loader2 size={24} className="auth-spinner" style={{ color: 'var(--accent)' }} />
-            <p style={{ margin: 0, fontSize: '0.92rem' }}>Checking your SWEPT session…</p>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (authUnavailable) {
-    return (
-      <div className="auth-screen">
-        <div className="container auth-container">
-          <div className="auth-card card auth-loading-card" role="alert">
-            <div className="brand-logos">
-              <img src={ASSETS.sweptLogo} alt="SWEPT Logo" className="auth-swept-logo" />
-              <span className="brand-divider" aria-hidden="true" />
-              <img src={ASSETS.kshsLogo} alt="Kallamino Special High School Logo" className="auth-kshs-logo" />
-            </div>
-            <h1 className="auth-title" style={{ marginTop: '0.5rem' }}>
-              Authentication Service Unavailable
-            </h1>
-            <p style={{ margin: 0, fontSize: '0.92rem' }}>{authUnavailable}</p>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => setAuthRetryKey((k) => k + 1)}
-            >
-              Try Again
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (!user) {
-    return <AuthPage initialNotice={authNotice} onAuthenticated={handleAuthenticated} />;
   }
 
   const navPhoto =
@@ -291,40 +233,57 @@ export default function App() {
               </a>
             </li>
             <li className="nav-auth-item">
-              <button
-                type="button"
-                className="nav-profile-btn"
-                id="nav-profile-btn"
-                onClick={() => {
-                  setProfileOpen(true);
-                  setNavOpen(false);
-                }}
-              >
-                {navPhoto ? (
-                  <img
-                    src={navPhoto}
-                    alt={profile?.displayName || 'User profile'}
-                    className="nav-avatar"
-                    referrerPolicy="no-referrer"
-                    onError={() => setNavAvatarFailed(true)}
-                  />
-                ) : (
-                  <span className="nav-avatar nav-avatar-fallback" aria-hidden="true">
-                    {getShortInitials(profile)}
-                  </span>
-                )}
-                <span className="nav-profile-label">{getShortLabel(profile)}</span>
-              </button>
-              <button
-                type="button"
-                className="nav-logout-btn"
-                id="nav-logout-btn"
-                onClick={handleLogout}
-                aria-label="Log out"
-              >
-                <LogOut size={14} aria-hidden="true" />
-                <span>Log Out</span>
-              </button>
+              {user ? (
+                <>
+                  <button
+                    type="button"
+                    className="nav-profile-btn"
+                    id="nav-profile-btn"
+                    onClick={() => {
+                      setProfileOpen(true);
+                      setNavOpen(false);
+                    }}
+                  >
+                    {navPhoto ? (
+                      <img
+                        src={navPhoto}
+                        alt={profile?.displayName || 'User profile'}
+                        className="nav-avatar"
+                        referrerPolicy="no-referrer"
+                        onError={() => setNavAvatarFailed(true)}
+                      />
+                    ) : (
+                      <span className="nav-avatar nav-avatar-fallback" aria-hidden="true">
+                        {getShortInitials(profile)}
+                      </span>
+                    )}
+                    <span className="nav-profile-label">{getShortLabel(profile)}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="nav-logout-btn"
+                    id="nav-logout-btn"
+                    onClick={handleLogout}
+                    aria-label="Log out"
+                  >
+                    <LogOut size={14} aria-hidden="true" />
+                    <span>Log Out</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="nav-signin-btn"
+                  id="nav-signin-btn"
+                  onClick={() => {
+                    setAuthModalOpen(true);
+                    setNavOpen(false);
+                  }}
+                >
+                  <UserIcon size={14} aria-hidden="true" />
+                  <span>Sign In</span>
+                </button>
+              )}
             </li>
           </ul>
         </div>
@@ -725,11 +684,12 @@ export default function App() {
                     2-Step Verification on accounts that manage club resources.
                   </li>
                   <li>
-                    <strong>Authentication &amp; Analytics:</strong> Access to this portal is
-                    protected by Firebase Authentication (Google Sign-In and Phone SMS). Minimal
-                    profile details are kept private to each signed-in account, and Firebase
-                    Analytics measures general usage. The interactive password checker runs strictly
-                    in your browser and never transmits or stores entered text.
+                    <strong>Optional Sign-In &amp; Analytics:</strong> The entire SWEPT website is
+                    open to browse without an account. Members who optionally sign in via Firebase
+                    Authentication (Google Sign-In or Phone SMS) keep their profile details private
+                    to their own account. Firebase Analytics measures general usage, and the
+                    interactive password checker runs strictly in your browser without transmitting
+                    or storing entered text.
                   </li>
                 </ul>
               </article>
@@ -1004,16 +964,26 @@ export default function App() {
         </div>
       </footer>
 
-      <ProfileModal
-        user={user}
-        isOpen={profileOpen}
-        onClose={() => setProfileOpen(false)}
-        onLogout={handleLogout}
-        onProfileUpdated={(updated) => {
-          setProfile(updated);
-          setNavAvatarFailed(false);
-        }}
-      />
+      {!user && authModalOpen && (
+        <AuthPage
+          initialNotice={authNotice}
+          onAuthenticated={handleAuthenticated}
+          onClose={() => setAuthModalOpen(false)}
+        />
+      )}
+
+      {user && (
+        <ProfileModal
+          user={user}
+          isOpen={profileOpen}
+          onClose={() => setProfileOpen(false)}
+          onLogout={handleLogout}
+          onProfileUpdated={(updated) => {
+            setProfile(updated);
+            setNavAvatarFailed(false);
+          }}
+        />
+      )}
     </>
   );
 }

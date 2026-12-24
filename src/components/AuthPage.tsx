@@ -6,7 +6,7 @@ import {
   type ConfirmationResult,
   type User,
 } from 'firebase/auth';
-import { Loader2, Phone, ShieldCheck, ArrowLeft, RefreshCw } from 'lucide-react';
+import { Loader2, Phone, ShieldCheck, ArrowLeft, RefreshCw, X } from 'lucide-react';
 import { auth, googleProvider } from '../firebase';
 import { ASSETS } from '../data/clubData';
 import { formatAuthError, syncUserProfileToFirestore } from '../services/authService';
@@ -14,6 +14,7 @@ import { formatAuthError, syncUserProfileToFirestore } from '../services/authSer
 interface AuthPageProps {
   initialNotice?: string | null;
   onAuthenticated: (user: User, isNewNotice?: string) => void;
+  onClose?: () => void;
 }
 
 type AuthTab = 'google' | 'phone';
@@ -47,7 +48,7 @@ function formatPhoneToE164(countryCode: string, localInput: string): string {
   return `${countryCode}${withoutLeadingZero}`;
 }
 
-export default function AuthPage({ initialNotice, onAuthenticated }: AuthPageProps) {
+export default function AuthPage({ initialNotice, onAuthenticated, onClose }: AuthPageProps) {
   const [activeTab, setActiveTab] = useState<AuthTab>('google');
   const [loadingGoogle, setLoadingGoogle] = useState(false);
   const [loadingSms, setLoadingSms] = useState(false);
@@ -159,6 +160,16 @@ export default function AuthPage({ initialNotice, onAuthenticated }: AuthPagePro
     return () => clearRecaptchaVerifier();
   }, []);
 
+  // Close optional modal on Escape key
+  useEffect(() => {
+    if (!onClose) return;
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') onClose?.();
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
   async function handleGoogleSignIn() {
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -259,25 +270,33 @@ export default function AuthPage({ initialNotice, onAuthenticated }: AuthPagePro
     }
   }
 
-  return (
-    <div className="auth-screen">
-      <div className="container auth-container">
-        <div className="auth-card card">
-          <div className="auth-brand-row">
-            <div className="brand-logos">
-              <img src={ASSETS.sweptLogo} alt="SWEPT Logo" className="auth-swept-logo" />
-              <span className="brand-divider" aria-hidden="true" />
-              <img src={ASSETS.kshsLogo} alt="Kallamino Special High School Logo" className="auth-kshs-logo" />
-            </div>
-            <div className="hero-eyebrow" style={{ marginBottom: '0.35rem', marginTop: '0.9rem' }}>
-              Kallamino Special High School • Student-Led Tech Club
-            </div>
-            <h1 className="auth-title">Member Access &amp; Digital Identity</h1>
-            <p className="auth-subtitle">
-              Sign in or register to access the SWEPT portal, resources, and interactive
-              cybersecurity labs.
-            </p>
-          </div>
+  const cardContent = (
+    <div className={`auth-card card${onClose ? ' auth-card-modal' : ''}`}>
+      {onClose && (
+        <button
+          type="button"
+          className="modal-close-btn auth-modal-close"
+          aria-label="Close sign-in dialog"
+          onClick={onClose}
+        >
+          <X size={18} aria-hidden="true" />
+        </button>
+      )}
+      <div className="auth-brand-row">
+        <div className="brand-logos">
+          <img src={ASSETS.sweptLogo} alt="SWEPT Logo" className="auth-swept-logo" />
+          <span className="brand-divider" aria-hidden="true" />
+          <img src={ASSETS.kshsLogo} alt="Kallamino Special High School Logo" className="auth-kshs-logo" />
+        </div>
+        <div className="hero-eyebrow" style={{ marginBottom: '0.35rem', marginTop: '0.9rem' }}>
+          Kallamino Special High School • Student-Led Tech Club
+        </div>
+        <h1 className="auth-title">Member Access &amp; Digital Identity</h1>
+        <p className="auth-subtitle">
+          Optional sign-in to manage your SWEPT member profile. You can browse the entire website
+          without an account.
+        </p>
+      </div>
 
           <div className="area-tabs auth-tabs" role="tablist" aria-label="Authentication methods">
             <button
@@ -522,12 +541,39 @@ export default function AuthPage({ initialNotice, onAuthenticated }: AuthPagePro
           <div className="auth-footer-note">
             <ShieldCheck size={15} aria-hidden="true" />
             <span>
-              Protected by Firebase Authentication. Your session stays active across visits until
-              you log out.
+              Optional sign-in powered by Firebase Authentication. Your session stays active across
+              visits until you log out.
             </span>
           </div>
+          {onClose && (
+            <div style={{ textAlign: 'center', marginTop: '0.9rem' }}>
+              <button type="button" className="auth-inline-link" onClick={onClose}>
+                Continue browsing without signing in
+              </button>
+            </div>
+          )}
         </div>
+  );
+
+  if (onClose) {
+    return (
+      <div
+        className="modal-backdrop auth-modal-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-label="SWEPT sign in"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        {cardContent}
       </div>
+    );
+  }
+
+  return (
+    <div className="auth-screen">
+      <div className="container auth-container">{cardContent}</div>
     </div>
   );
 }
